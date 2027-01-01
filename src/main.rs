@@ -14,7 +14,7 @@ mod ui;
 mod win32;
 
 use settings::Settings;
-use std::ptr::{null, null_mut};
+use std::ptr::null;
 use types::{MemoryAreas, OptimizationReason, StartupMode};
 use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, HANDLE};
 use windows_sys::Win32::System::Threading::CreateMutexW;
@@ -131,7 +131,7 @@ fn main() {
             startup::set_run_on_startup(settings.run_on_startup);
             win32::empty_self_working_set();
 
-            let mut viewport = egui::ViewportBuilder::default()
+            let mut viewport = eframe::egui::ViewportBuilder::default()
                 .with_inner_size([460.0, 620.0])
                 .with_min_inner_size([380.0, 260.0]);
             if settings.always_on_top {
@@ -151,15 +151,11 @@ fn main() {
             );
 
             unsafe {
-                let _ = null_mut::<c_void_unused>();
                 CloseHandle(mutex);
             }
         }
     }
 }
-
-#[allow(dead_code)]
-struct c_void_unused;
 
 #[cfg(test)]
 mod tests {

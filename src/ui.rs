@@ -7,7 +7,7 @@ use crate::theme::ThemePalette;
 use crate::tray::{TrayController, TrayEvent};
 use crate::types::{MemoryAreas, OptimizationReason, Priority, ThemeKind};
 use crate::win32::{self, OsVersion};
-use eframe::egui::{self, Color32, ProgressBar, RichText, ViewportCommand};
+use eframe::egui::{self, ProgressBar, RichText, ViewportCommand};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
