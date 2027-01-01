@@ -168,7 +168,7 @@ pub fn optimize<F>(
                 });
             }
         }
-        std::thread::sleep(Duration::from_millis(15));
+        std::thread::sleep(Duration::from_millis(60));
     };
 
     if areas.contains(MemoryAreas::WORKING_SET) {

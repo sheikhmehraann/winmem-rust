@@ -248,7 +248,18 @@ pub fn empty_working_sets_with_exclusions(exclusions: &BTreeSet<String>) -> Resu
         let normalized = normalize_process_name(&exe_name);
         let is_critical = matches!(
             normalized.as_str(),
-            "csrss" | "dwm" | "smss" | "wininit" | "winlogon" | "audiodg" | "fontdrvhost"
+            "csrss"
+                | "dwm"
+                | "smss"
+                | "wininit"
+                | "winlogon"
+                | "audiodg"
+                | "fontdrvhost"
+                | "explorer"
+                | "sihost"
+                | "shellexperiencehost"
+                | "startmenuexperiencehost"
+                | "textinputhost"
         );
 
         if entry.th32ProcessID != 0
@@ -274,8 +285,8 @@ pub fn empty_working_sets_with_exclusions(exclusions: &BTreeSet<String>) -> Resu
                 }
                 unsafe { CloseHandle(handle) };
                 processed += 1;
-                if processed % 16 == 0 {
-                    std::thread::sleep(std::time::Duration::from_millis(2));
+                if processed % 8 == 0 {
+                    std::thread::sleep(std::time::Duration::from_millis(5));
                 }
             }
         }
@@ -326,6 +337,11 @@ pub fn flush_fixed_volumes(os: OsVersion) -> Result<(), String> {
             last_error()
         ));
     }
+
+    let sys_drive = std::env::var("SystemDrive")
+        .unwrap_or_else(|_| "C:".to_string())
+        .trim_end_matches(['\\', ':'])
+        .to_ascii_uppercase();
 
     let mut idx = 0usize;
     let total = len as usize;
@@ -395,13 +411,17 @@ pub fn flush_fixed_volumes(os: OsVersion) -> Result<(), String> {
             }
         }
 
-        let flushed = unsafe { FlushFileBuffers(handle) };
-        let err = last_error();
-        unsafe { CloseHandle(handle) };
-
-        if flushed == 0 && err != ERROR_SUCCESS {
-            return Err(format!("FlushFileBuffers({letter}:) failed: error {err}"));
+        // Synchronous FlushFileBuffers on the live OS volume stalls all disk I/O across the PC.
+        if !letter.eq_ignore_ascii_case(&sys_drive) {
+            let flushed = unsafe { FlushFileBuffers(handle) };
+            let err = last_error();
+            if flushed == 0 && err != ERROR_SUCCESS {
+                unsafe { CloseHandle(handle) };
+                return Err(format!("FlushFileBuffers({letter}:) failed: error {err}"));
+            }
         }
+        unsafe { CloseHandle(handle) };
+        std::thread::sleep(std::time::Duration::from_millis(25));
     }
 
     Ok(())
@@ -426,7 +446,8 @@ pub fn set_process_priority(priority: Priority) {
 
 pub fn set_worker_thread_low_priority() {
     unsafe {
-        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+        let _ = THREAD_PRIORITY_BELOW_NORMAL;
+        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_IDLE);
     }
 }
 

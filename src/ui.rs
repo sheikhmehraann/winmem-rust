@@ -235,16 +235,8 @@ impl eframe::App for WinMemApp {
             ctx.send_viewport_cmd(ViewportCommand::Visible(false));
         }
 
-        let desired_size = target_window_size(&settings);
-        if (desired_size.0 - self.last_applied_size.0).abs() > 1.0
-            || (desired_size.1 - self.last_applied_size.1).abs() > 1.0
-        {
-            ctx.send_viewport_cmd(ViewportCommand::InnerSize(Vec2::new(
-                desired_size.0,
-                desired_size.1,
-            )));
-            self.last_applied_size = desired_size;
-        }
+        let desired_size = self.last_applied_size;
+        let _ = desired_size;
 
         let palette = ThemePalette::for_kind(self.theme);
         apply_theme(ctx, &palette, self.theme, settings.font_size);
@@ -259,9 +251,10 @@ impl eframe::App for WinMemApp {
             .rounding(Rounding::same(8.0))
             .inner_margin(Margin::same(10.0));
 
-        egui::CentralPanel::default()
+        let panel_resp = egui::CentralPanel::default()
             .frame(window_frame)
             .show(ctx, |ui| {
+                ui.vertical(|ui| {
                 // Header (draggable custom title bar)
                 let title_resp = ui
                     .horizontal(|ui| {
@@ -816,7 +809,23 @@ impl eframe::App for WinMemApp {
                         trigger_optimization(Arc::clone(&self.shared), OptimizationReason::Manual);
                     }
                 }
+                })
+                .response
             });
+
+        // Auto-size viewport height to exact content height + frame margins so nothing clips on any DPI
+        let content_h = (panel_resp.inner.rect.height() + 20.0).ceil();
+        let target_w = if settings.compact_mode { 420.0 } else { 560.0 };
+        let max_h = ctx
+            .input(|i| i.viewport().monitor_size.map(|s| (s.y - 60.0).max(240.0)))
+            .unwrap_or(900.0);
+        let target_h = content_h.clamp(160.0, max_h);
+        if (target_w - self.last_applied_size.0).abs() > 1.0
+            || (target_h - self.last_applied_size.1).abs() > 1.5
+        {
+            ctx.send_viewport_cmd(ViewportCommand::InnerSize(Vec2::new(target_w, target_h)));
+            self.last_applied_size = (target_w, target_h);
+        }
 
         if self.show_about {
             egui::Window::new("About")
@@ -897,17 +906,21 @@ fn apply_theme(ctx: &egui::Context, palette: &ThemePalette, kind: ThemeKind, fon
     };
     visuals.panel_fill = palette.primary_bg;
     visuals.window_fill = palette.primary_bg;
+    visuals.extreme_bg_color = palette.primary_bg;
+    visuals.selection.bg_fill = palette.accent;
     visuals.widgets.noninteractive.bg_fill = palette.secondary_bg;
     visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0, palette.primary_border);
-    visuals.widgets.inactive.bg_fill = palette.secondary_bg;
+    visuals.widgets.inactive.bg_fill = Color32::from_rgb(0x3A, 0x3A, 0x3A);
     visuals.widgets.inactive.bg_stroke = Stroke::new(1.0, palette.secondary_border);
-    visuals.widgets.hovered.bg_fill = palette.secondary_bg;
+    visuals.widgets.hovered.bg_fill = Color32::from_rgb(0x45, 0x45, 0x45);
     visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, palette.accent);
     visuals.widgets.active.bg_fill = palette.accent;
     visuals.override_text_color = Some(palette.secondary_fg);
     ctx.set_visuals(visuals);
 
     let mut style = (*ctx.style()).clone();
+    style.spacing.item_spacing = Vec2::new(6.0, 4.0);
+    style.spacing.window_margin = Margin::same(10.0);
     style.text_styles.insert(
         egui::TextStyle::Body,
         egui::FontId::proportional((font_size - 1.5).max(11.0)),
