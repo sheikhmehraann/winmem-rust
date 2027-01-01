@@ -168,6 +168,7 @@ pub fn optimize<F>(
                 });
             }
         }
+        std::thread::sleep(Duration::from_millis(15));
     };
 
     if areas.contains(MemoryAreas::WORKING_SET) {
@@ -240,7 +241,9 @@ fn optimize_working_set(os: OsVersion, exclusions: &BTreeSet<String>) -> Result<
         return Err("Working Set optimization requires Windows XP or greater".to_string());
     }
 
-    if exclusions.is_empty() {
+    if win32::enable_privilege(constants::SE_DEBUG_PRIVILEGE).is_ok() {
+        win32::empty_working_sets_with_exclusions(exclusions)
+    } else if exclusions.is_empty() {
         win32::enable_privilege(constants::SE_PROFILE_SINGLE_PROCESS_PRIVILEGE)?;
         let cmd = constants::MEMORY_EMPTY_WORKING_SETS;
         win32::nt_set_system_information(
@@ -249,8 +252,7 @@ fn optimize_working_set(os: OsVersion, exclusions: &BTreeSet<String>) -> Result<
             size_of::<i32>() as u32,
         )
     } else {
-        win32::enable_privilege(constants::SE_DEBUG_PRIVILEGE)?;
-        win32::empty_working_sets_with_exclusions(exclusions)
+        Err("SeDebugPrivilege required when process exclusions are configured".to_string())
     }
 }
 

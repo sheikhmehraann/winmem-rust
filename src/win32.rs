@@ -26,10 +26,11 @@ use windows_sys::Win32::System::SystemInformation::{
     GlobalMemoryStatusEx, MEMORYSTATUSEX,
 };
 use windows_sys::Win32::System::Threading::{
-    GetCurrentProcess, GetCurrentThread, OpenProcess, OpenProcessToken, SetPriorityClass,
-    SetProcessPriorityBoost, SetThreadPriority, HIGH_PRIORITY_CLASS, IDLE_PRIORITY_CLASS,
-    NORMAL_PRIORITY_CLASS, PROCESS_QUERY_INFORMATION, PROCESS_SET_QUOTA, THREAD_PRIORITY_HIGHEST,
-    THREAD_PRIORITY_IDLE, THREAD_PRIORITY_LOWEST, THREAD_PRIORITY_NORMAL,
+    GetCurrentProcess, GetCurrentProcessId, GetCurrentThread, OpenProcess, OpenProcessToken,
+    SetPriorityClass, SetProcessPriorityBoost, SetThreadPriority, HIGH_PRIORITY_CLASS,
+    IDLE_PRIORITY_CLASS, NORMAL_PRIORITY_CLASS, PROCESS_QUERY_INFORMATION, PROCESS_SET_QUOTA,
+    THREAD_PRIORITY_BELOW_NORMAL, THREAD_PRIORITY_HIGHEST, THREAD_PRIORITY_IDLE,
+    THREAD_PRIORITY_NORMAL,
 };
 
 const DRIVE_FIXED: u32 = 3;
@@ -234,17 +235,28 @@ pub fn empty_working_sets_with_exclusions(exclusions: &BTreeSet<String>) -> Resu
         ));
     }
 
+    let self_pid = unsafe { GetCurrentProcessId() };
     let mut entry: PROCESSENTRY32W = unsafe { zeroed() };
     entry.dwSize = size_of::<PROCESSENTRY32W>() as u32;
 
     let mut errors = Vec::new();
+    let mut processed = 0u32;
     let mut has_entry = unsafe { Process32FirstW(snapshot, &mut entry) } != 0;
 
     while has_entry {
         let exe_name = from_wide(&entry.szExeFile);
         let normalized = normalize_process_name(&exe_name);
+        let is_critical = matches!(
+            normalized.as_str(),
+            "csrss" | "dwm" | "smss" | "wininit" | "winlogon" | "audiodg" | "fontdrvhost"
+        );
 
-        if entry.th32ProcessID != 0 && !exclusions.contains(&normalized) {
+        if entry.th32ProcessID != 0
+            && entry.th32ProcessID != 4
+            && entry.th32ProcessID != self_pid
+            && !is_critical
+            && !exclusions.contains(&normalized)
+        {
             let handle = unsafe {
                 OpenProcess(
                     PROCESS_QUERY_INFORMATION | PROCESS_SET_QUOTA,
@@ -261,6 +273,10 @@ pub fn empty_working_sets_with_exclusions(exclusions: &BTreeSet<String>) -> Resu
                     }
                 }
                 unsafe { CloseHandle(handle) };
+                processed += 1;
+                if processed % 16 == 0 {
+                    std::thread::sleep(std::time::Duration::from_millis(2));
+                }
             }
         }
 
@@ -274,6 +290,31 @@ pub fn empty_working_sets_with_exclusions(exclusions: &BTreeSet<String>) -> Resu
     } else {
         Err(errors.join(" | "))
     }
+}
+
+pub fn list_running_process_names() -> Vec<String> {
+    let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
+    if snapshot == INVALID_HANDLE_VALUE {
+        return Vec::new();
+    }
+
+    let mut names = BTreeSet::new();
+    let mut entry: PROCESSENTRY32W = unsafe { zeroed() };
+    entry.dwSize = size_of::<PROCESSENTRY32W>() as u32;
+    let mut has_entry = unsafe { Process32FirstW(snapshot, &mut entry) } != 0;
+
+    while has_entry {
+        if entry.th32ProcessID != 0 && entry.th32ProcessID != 4 {
+            let norm = normalize_process_name(&from_wide(&entry.szExeFile));
+            if !norm.is_empty() {
+                names.insert(norm);
+            }
+        }
+        has_entry = unsafe { Process32NextW(snapshot, &mut entry) } != 0;
+    }
+
+    unsafe { CloseHandle(snapshot) };
+    names.into_iter().collect()
 }
 
 pub fn flush_fixed_volumes(os: OsVersion) -> Result<(), String> {
@@ -380,7 +421,12 @@ pub fn set_process_priority(priority: Priority) {
 
         let thread = GetCurrentThread();
         SetThreadPriority(thread, thread_prio);
-        let _ = THREAD_PRIORITY_LOWEST;
+    }
+}
+
+pub fn set_worker_thread_low_priority() {
+    unsafe {
+        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
     }
 }
 

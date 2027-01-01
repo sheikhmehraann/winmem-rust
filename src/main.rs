@@ -131,9 +131,31 @@ fn main() {
             startup::set_run_on_startup(settings.run_on_startup);
             win32::empty_self_working_set();
 
+            let (w, h) = if settings.compact_mode {
+                (
+                    420.0,
+                    if settings.show_virtual_memory {
+                        260.0
+                    } else {
+                        190.0
+                    },
+                )
+            } else {
+                (
+                    560.0,
+                    if settings.show_virtual_memory {
+                        680.0
+                    } else {
+                        605.0
+                    },
+                )
+            };
+
             let mut viewport = eframe::egui::ViewportBuilder::default()
-                .with_inner_size([460.0, 620.0])
-                .with_min_inner_size([380.0, 260.0]);
+                .with_decorations(false)
+                .with_transparent(true)
+                .with_resizable(false)
+                .with_inner_size([w, h]);
             if settings.always_on_top {
                 viewport = viewport.with_always_on_top();
             }

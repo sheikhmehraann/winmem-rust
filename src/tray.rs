@@ -19,9 +19,9 @@ use windows_sys::Win32::UI::Shell::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreateIconIndirect, CreatePopupMenu, CreateWindowExW, DefWindowProcW,
-    DestroyIcon, DestroyMenu, DestroyWindow, DispatchMessageW, GetCursorPos, LoadIconW,
-    PeekMessageW, PostMessageW, RegisterClassW, SetForegroundWindow, TrackPopupMenu,
-    TranslateMessage, HICON, ICONINFO, IDI_APPLICATION, MF_SEPARATOR, MF_STRING, MSG, PM_REMOVE,
+    DestroyIcon, DestroyMenu, DestroyWindow, DispatchMessageW, GetCursorPos, GetMessageW,
+    LoadIconW, PostMessageW, RegisterClassW, SetForegroundWindow, TrackPopupMenu,
+    TranslateMessage, HICON, ICONINFO, IDI_APPLICATION, MF_SEPARATOR, MF_STRING, MSG,
     TPM_BOTTOMALIGN, TPM_LEFTALIGN, TPM_RETURNCMD, WM_DESTROY, WM_LBUTTONUP, WM_MBUTTONUP,
     WM_RBUTTONUP, WM_USER, WNDCLASSW,
 };
@@ -176,17 +176,13 @@ fn run_tray_loop(
     apply_update(hwnd, state_ptr, &mut nid, &init_snap, &initial_settings, false);
 
     let mut msg: MSG = unsafe { zeroed() };
-    let mut running = true;
-    while running {
+    while unsafe { GetMessageW(&mut msg, null_mut(), 0, 0) } > 0 {
+        if msg.message == WM_TRAY_EXIT {
+            break;
+        }
         unsafe {
-            while PeekMessageW(&mut msg, null_mut(), 0, 0, PM_REMOVE) != 0 {
-                if msg.message == WM_TRAY_EXIT {
-                    running = false;
-                    break;
-                }
-                TranslateMessage(&msg);
-                DispatchMessageW(&msg);
-            }
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
         }
 
         while let Ok(cmd) = cmd_rx.try_recv() {
@@ -208,12 +204,10 @@ fn run_tray_loop(
                     }
                 }
                 TrayCommand::Shutdown => {
-                    running = false;
+                    unsafe { PostMessageW(hwnd, WM_TRAY_EXIT, 0, 0) };
                 }
             }
         }
-
-        std::thread::sleep(std::time::Duration::from_millis(30));
     }
 
     unsafe {
