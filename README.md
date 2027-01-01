@@ -14,7 +14,7 @@ A pure Rust rewrite of Windows Memory Cleaner (`WinMemoryCleaner`), using direct
   - Modified File Cache (`IOCTL_RESET_WRITE_ORDER`, `FSCTL_DISCARD_VOLUME_CACHE`, `FlushFileBuffers` on fixed volumes)
 - Process exclusion list persisted in the Windows Registry (`HKLM\SOFTWARE\WinMemoryCleaner\ProcessExclusionList`)
 - Settings persistence under `HKLM\SOFTWARE\WinMemoryCleaner`
-- Scheduled and low-memory threshold auto-optimization
+- Scheduled (10 seconds to 10 minutes) and low-memory threshold auto-optimization
 - System tray icon with live memory usage rendering, middle-click optimization, and context menu
 - Global hotkey registration (`RegisterHotKey`)
 - Native Windows Service mode (`/Install`, `/Uninstall`, `/Service`)

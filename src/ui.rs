@@ -88,10 +88,10 @@ impl WinMemApp {
                 st.snapshot = snap;
 
                 if !st.is_optimizing && !st.settings.memory_areas.is_empty() {
-                    if st.settings.auto_optimization_interval > 0
+                    if st.settings.auto_optimization_interval >= 10
                         && st.last_interval_opt.elapsed()
                             >= Duration::from_secs(
-                                st.settings.auto_optimization_interval as u64 * 3600,
+                                st.settings.auto_optimization_interval.clamp(10, 600) as u64,
                             )
                     {
                         st.last_interval_opt = Instant::now();
@@ -259,17 +259,17 @@ impl eframe::App for WinMemApp {
             .fill(palette.primary_bg)
             .stroke(Stroke::new(1.0, palette.primary_border))
             .rounding(Rounding::same(8.0))
-            .inner_margin(Margin::same(8.0));
+            .inner_margin(Margin::same(10.0));
 
         let max_h = ctx
             .input(|i| i.viewport().monitor_size.map(|s| (s.y - 64.0).max(240.0)))
             .unwrap_or(800.0);
         let footer_reserve = if settings.show_virtual_memory {
-            175.0
+            180.0
         } else {
-            110.0
+            115.0
         };
-        let body_max_h = (max_h - 46.0 - footer_reserve).max(160.0);
+        let body_max_h = (max_h - 50.0 - footer_reserve).max(160.0);
 
         let panel_resp = egui::CentralPanel::default()
             .frame(window_frame)
@@ -769,17 +769,38 @@ impl eframe::App for WinMemApp {
                         right.add_space(6.0);
 
                         group_box(right, "Auto Optimization", &palette, |ui| {
-                            ui.label(format!("Every {}h", settings.auto_optimization_interval));
+                            let interval_lbl = if settings.auto_optimization_interval == 0 {
+                                "Every 0s (Off)".to_string()
+                            } else {
+                                let secs = settings.auto_optimization_interval.clamp(10, 600);
+                                if secs >= 60 {
+                                    let m = secs / 60;
+                                    let s = secs % 60;
+                                    if s == 0 {
+                                        format!("Every {m}m")
+                                    } else {
+                                        format!("Every {m}m {s}s")
+                                    }
+                                } else {
+                                    format!("Every {secs}s")
+                                }
+                            };
+                            ui.label(interval_lbl);
                             if ui
                                 .add(
                                     egui::Slider::new(
                                         &mut settings.auto_optimization_interval,
-                                        0..=168,
+                                        0..=600,
                                     )
                                     .show_value(false),
                                 )
                                 .changed()
                             {
+                                if settings.auto_optimization_interval > 0
+                                    && settings.auto_optimization_interval < 10
+                                {
+                                    settings.auto_optimization_interval = 10;
+                                }
                                 settings_changed = true;
                             }
 
@@ -945,8 +966,8 @@ fn apply_theme(ctx: &egui::Context, palette: &ThemePalette, kind: ThemeKind, fon
     ctx.set_visuals(visuals);
 
     let mut style = (*ctx.style()).clone();
-    style.spacing.item_spacing = Vec2::new(6.0, 2.5);
-    style.spacing.window_margin = Margin::same(8.0);
+    style.spacing.item_spacing = Vec2::new(6.0, 3.0);
+    style.spacing.window_margin = Margin::same(0.0);
     style.text_styles.insert(
         egui::TextStyle::Body,
         egui::FontId::proportional((font_size - 1.5).max(11.0)),
@@ -974,7 +995,7 @@ where
         .fill(palette.secondary_bg)
         .stroke(Stroke::new(1.0, palette.primary_border))
         .rounding(Rounding::same(4.0))
-        .inner_margin(Margin::same(6.0))
+        .inner_margin(Margin::same(7.0))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.label(RichText::new(title).strong().color(palette.secondary_fg));

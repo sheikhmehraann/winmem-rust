@@ -22,9 +22,8 @@ use windows_sys::Win32::System::Diagnostics::ToolHelp::{
 };
 use windows_sys::Win32::System::IO::DeviceIoControl;
 use windows_sys::Win32::System::ProcessStatus::EmptyWorkingSet;
-use windows_sys::Win32::System::SystemInformation::{
-    GlobalMemoryStatusEx, MEMORYSTATUSEX,
-};
+use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+use windows_sys::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
 use windows_sys::Win32::System::Threading::{
     GetCurrentProcess, GetCurrentProcessId, GetCurrentThread, OpenProcess, OpenProcessToken,
     SetPriorityClass, SetProcessPriorityBoost, SetThreadPriority, HIGH_PRIORITY_CLASS,
@@ -236,6 +235,13 @@ pub fn empty_working_sets_with_exclusions(exclusions: &BTreeSet<String>) -> Resu
     }
 
     let self_pid = unsafe { GetCurrentProcessId() };
+    let mut fg_pid = 0u32;
+    unsafe {
+        let hwnd = GetForegroundWindow();
+        if !hwnd.is_null() {
+            GetWindowThreadProcessId(hwnd, &mut fg_pid);
+        }
+    }
     let mut entry: PROCESSENTRY32W = unsafe { zeroed() };
     entry.dwSize = size_of::<PROCESSENTRY32W>() as u32;
 
@@ -265,6 +271,7 @@ pub fn empty_working_sets_with_exclusions(exclusions: &BTreeSet<String>) -> Resu
         if entry.th32ProcessID != 0
             && entry.th32ProcessID != 4
             && entry.th32ProcessID != self_pid
+            && entry.th32ProcessID != fg_pid
             && !is_critical
             && !exclusions.contains(&normalized)
         {
@@ -285,8 +292,8 @@ pub fn empty_working_sets_with_exclusions(exclusions: &BTreeSet<String>) -> Resu
                 }
                 unsafe { CloseHandle(handle) };
                 processed += 1;
-                if processed % 4 == 0 {
-                    std::thread::sleep(std::time::Duration::from_millis(10));
+                if processed % 3 == 0 {
+                    std::thread::sleep(std::time::Duration::from_millis(15));
                 }
             }
         }

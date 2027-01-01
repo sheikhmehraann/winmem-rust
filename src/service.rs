@@ -153,9 +153,9 @@ unsafe extern "system" fn service_main(_argc: u32, _argv: *mut *mut u16) {
 
         let snapshot = MemorySnapshot::capture();
 
-        if settings.auto_optimization_interval > 0
+        if settings.auto_optimization_interval >= 10
             && last_interval.elapsed()
-                >= Duration::from_secs(settings.auto_optimization_interval as u64 * 3600)
+                >= Duration::from_secs(settings.auto_optimization_interval.clamp(10, 600) as u64)
         {
             memory::optimize(
                 OptimizationReason::Schedule,
