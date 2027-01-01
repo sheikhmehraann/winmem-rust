@@ -2,6 +2,7 @@
 
 mod constants;
 mod hotkey;
+mod icon;
 mod logger;
 mod memory;
 mod service;
@@ -135,26 +136,33 @@ fn main() {
                 (
                     420.0,
                     if settings.show_virtual_memory {
-                        260.0
+                        250.0
                     } else {
-                        190.0
+                        180.0
                     },
                 )
             } else {
                 (
                     560.0,
                     if settings.show_virtual_memory {
-                        680.0
+                        620.0
                     } else {
-                        605.0
+                        555.0
                     },
                 )
             };
+
+            let app_icon = std::sync::Arc::new(eframe::egui::IconData {
+                rgba: icon::render_logo_rgba(32),
+                width: 32,
+                height: 32,
+            });
 
             let mut viewport = eframe::egui::ViewportBuilder::default()
                 .with_decorations(false)
                 .with_transparent(true)
                 .with_resizable(false)
+                .with_icon(app_icon)
                 .with_inner_size([w, h]);
             if settings.always_on_top {
                 viewport = viewport.with_always_on_top();

@@ -285,8 +285,8 @@ pub fn empty_working_sets_with_exclusions(exclusions: &BTreeSet<String>) -> Resu
                 }
                 unsafe { CloseHandle(handle) };
                 processed += 1;
-                if processed % 8 == 0 {
-                    std::thread::sleep(std::time::Duration::from_millis(5));
+                if processed % 4 == 0 {
+                    std::thread::sleep(std::time::Duration::from_millis(10));
                 }
             }
         }

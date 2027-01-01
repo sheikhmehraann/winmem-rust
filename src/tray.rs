@@ -1,4 +1,5 @@
 use crate::constants;
+use crate::icon;
 use crate::memory::MemorySnapshot;
 use crate::settings::{self, Settings};
 use crate::win32;
@@ -124,7 +125,12 @@ fn run_tray_loop(
     };
     unsafe { RegisterClassW(&wc) };
 
-    let default_icon = unsafe { LoadIconW(null_mut(), IDI_APPLICATION) };
+    let default_icon = create_logo_hicon();
+    let default_icon = if default_icon.is_null() {
+        unsafe { LoadIconW(null_mut(), IDI_APPLICATION) }
+    } else {
+        default_icon
+    };
     let state = Box::new(TrayState {
         tx: ev_tx,
         current_icon: null_mut(),
@@ -365,6 +371,60 @@ fn create_usage_icon(pct: u8, set: &Settings, is_optimizing: bool) -> HICON {
         let mask_bmp: HBITMAP =
             CreateDIBSection(dc, &bmi, DIB_RGB_COLORS, &mut bits, null_mut(), 0);
 
+        let icon_info = ICONINFO {
+            fIcon: 1,
+            xHotspot: 0,
+            yHotspot: 0,
+            hbmMask: mask_bmp,
+            hbmColor: color_bmp,
+        };
+        let hicon = CreateIconIndirect(&icon_info);
+
+        DeleteObject(color_bmp);
+        if !mask_bmp.is_null() {
+            DeleteObject(mask_bmp);
+        }
+        DeleteDC(dc);
+        hicon
+    }
+}
+
+fn create_logo_hicon() -> HICON {
+    let size = 32i32;
+    let rgba = icon::render_logo_rgba(size as u32);
+    unsafe {
+        let dc = CreateCompatibleDC(null_mut());
+        if dc.is_null() {
+            return null_mut();
+        }
+
+        let mut bmi: BITMAPINFO = zeroed();
+        bmi.bmiHeader.biSize = size_of::<BITMAPINFOHEADER>() as u32;
+        bmi.bmiHeader.biWidth = size;
+        bmi.bmiHeader.biHeight = -size;
+        bmi.bmiHeader.biPlanes = 1;
+        bmi.bmiHeader.biBitCount = 32;
+        bmi.bmiHeader.biCompression = BI_RGB;
+
+        let mut bits: *mut c_void = null_mut();
+        let color_bmp: HBITMAP =
+            CreateDIBSection(dc, &bmi, DIB_RGB_COLORS, &mut bits, null_mut(), 0);
+        if color_bmp.is_null() || bits.is_null() {
+            DeleteDC(dc);
+            return null_mut();
+        }
+
+        let dst = std::slice::from_raw_parts_mut(bits as *mut u8, (size * size * 4) as usize);
+        for i in 0..(size * size) as usize {
+            let p = i * 4;
+            dst[p] = rgba[p + 2];
+            dst[p + 1] = rgba[p + 1];
+            dst[p + 2] = rgba[p];
+            dst[p + 3] = rgba[p + 3];
+        }
+
+        let mask_bmp: HBITMAP =
+            CreateDIBSection(dc, &bmi, DIB_RGB_COLORS, &mut bits, null_mut(), 0);
         let icon_info = ICONINFO {
             fIcon: 1,
             xHotspot: 0,

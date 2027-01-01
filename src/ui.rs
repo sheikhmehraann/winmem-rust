@@ -1,5 +1,6 @@
 use crate::constants;
 use crate::hotkey::{self, HotkeyHandle};
+use crate::icon;
 use crate::memory::{self, MemorySnapshot, MemoryStats};
 use crate::settings::{self, Settings};
 use crate::startup;
@@ -36,6 +37,7 @@ pub struct WinMemApp {
     show_reset_confirm: bool,
     tray: Option<TrayController>,
     hotkey: Option<HotkeyHandle>,
+    logo_texture: Option<egui::TextureHandle>,
     window_hidden: bool,
     last_tray_pct: u8,
     last_tray_opt: bool,
@@ -121,6 +123,13 @@ impl WinMemApp {
         }
 
         let initial_size = target_window_size(&settings);
+        let logo_rgba = icon::render_logo_rgba(32);
+        let logo_image = egui::ColorImage::from_rgba_unmultiplied([32, 32], &logo_rgba);
+        let logo_texture = Some(cc.egui_ctx.load_texture(
+            "winmem_logo",
+            logo_image,
+            egui::TextureOptions::LINEAR,
+        ));
 
         Self {
             shared,
@@ -132,6 +141,7 @@ impl WinMemApp {
             show_reset_confirm: false,
             tray,
             hotkey,
+            logo_texture,
             window_hidden,
             last_tray_pct: initial_pct,
             last_tray_opt: false,
@@ -249,7 +259,17 @@ impl eframe::App for WinMemApp {
             .fill(palette.primary_bg)
             .stroke(Stroke::new(1.0, palette.primary_border))
             .rounding(Rounding::same(8.0))
-            .inner_margin(Margin::same(10.0));
+            .inner_margin(Margin::same(8.0));
+
+        let max_h = ctx
+            .input(|i| i.viewport().monitor_size.map(|s| (s.y - 64.0).max(240.0)))
+            .unwrap_or(800.0);
+        let footer_reserve = if settings.show_virtual_memory {
+            175.0
+        } else {
+            110.0
+        };
+        let body_max_h = (max_h - 46.0 - footer_reserve).max(160.0);
 
         let panel_resp = egui::CentralPanel::default()
             .frame(window_frame)
@@ -258,6 +278,9 @@ impl eframe::App for WinMemApp {
                 // Header (draggable custom title bar)
                 let title_resp = ui
                     .horizontal(|ui| {
+                        if let Some(tex) = &self.logo_texture {
+                            ui.image((tex.id(), Vec2::new(18.0, 18.0)));
+                        }
                         ui.label(
                             RichText::new(constants::APP_TITLE)
                                 .size(settings.font_size)
@@ -320,10 +343,15 @@ impl eframe::App for WinMemApp {
                     ctx.send_viewport_cmd(ViewportCommand::StartDrag);
                 }
 
-                ui.add_space(6.0);
+                ui.add_space(4.0);
 
-                // Two-Column Body (hidden in compact mode)
+                // Two-Column Body (hidden in compact mode, scrollable if screen is small)
                 if !settings.compact_mode {
+                    egui::ScrollArea::vertical()
+                        .id_salt("body_scroll")
+                        .max_height(body_max_h)
+                        .auto_shrink([false, true])
+                        .show(ui, |ui| {
                     ui.columns(2, |cols| {
                         // Left Column: Settings, Memory Areas, Optimization Hotkey
                         let left = &mut cols[0];
@@ -688,8 +716,8 @@ impl eframe::App for WinMemApp {
 
                         group_box(right, "Processes Excluded from Optimization", &palette, |ui| {
                             egui::ScrollArea::vertical()
-                                .max_height(88.0)
-                                .min_scrolled_height(88.0)
+                                .max_height(56.0)
+                                .min_scrolled_height(56.0)
                                 .show(ui, |ui| {
                                     let mut to_remove = None;
                                     for name in &settings.process_exclusion_list {
@@ -773,8 +801,9 @@ impl eframe::App for WinMemApp {
                             }
                         });
                     });
+                    });
 
-                    ui.add_space(6.0);
+                    ui.add_space(4.0);
                 }
 
                 // Footer: Physical Memory, Virtual Memory (optional), Optimize Button / Progress Bar
@@ -814,12 +843,9 @@ impl eframe::App for WinMemApp {
             });
 
         // Auto-size viewport height to exact content height + frame margins so nothing clips on any DPI
-        let content_h = (panel_resp.inner.rect.height() + 20.0).ceil();
+        let content_h = (panel_resp.inner.rect.height() + 18.0).ceil();
         let target_w = if settings.compact_mode { 420.0 } else { 560.0 };
-        let max_h = ctx
-            .input(|i| i.viewport().monitor_size.map(|s| (s.y - 60.0).max(240.0)))
-            .unwrap_or(900.0);
-        let target_h = content_h.clamp(160.0, max_h);
+        let target_h = content_h.clamp(150.0, max_h);
         if (target_w - self.last_applied_size.0).abs() > 1.0
             || (target_h - self.last_applied_size.1).abs() > 1.5
         {
@@ -919,8 +945,8 @@ fn apply_theme(ctx: &egui::Context, palette: &ThemePalette, kind: ThemeKind, fon
     ctx.set_visuals(visuals);
 
     let mut style = (*ctx.style()).clone();
-    style.spacing.item_spacing = Vec2::new(6.0, 4.0);
-    style.spacing.window_margin = Margin::same(10.0);
+    style.spacing.item_spacing = Vec2::new(6.0, 2.5);
+    style.spacing.window_margin = Margin::same(8.0);
     style.text_styles.insert(
         egui::TextStyle::Body,
         egui::FontId::proportional((font_size - 1.5).max(11.0)),
@@ -948,7 +974,7 @@ where
         .fill(palette.secondary_bg)
         .stroke(Stroke::new(1.0, palette.primary_border))
         .rounding(Rounding::same(4.0))
-        .inner_margin(Margin::same(8.0))
+        .inner_margin(Margin::same(6.0))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.label(RichText::new(title).strong().color(palette.secondary_fg));

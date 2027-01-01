@@ -168,7 +168,7 @@ pub fn optimize<F>(
                 });
             }
         }
-        std::thread::sleep(Duration::from_millis(60));
+        std::thread::sleep(Duration::from_millis(120));
     };
 
     if areas.contains(MemoryAreas::WORKING_SET) {
@@ -210,7 +210,6 @@ pub fn optimize<F>(
 
     step = step.saturating_add(1);
     on_progress(step, "Garbage Collector");
-    win32::empty_self_working_set();
 
     let reason_str = reason.to_string();
     if !ok_logs.is_empty() {
